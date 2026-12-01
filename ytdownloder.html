@@ -500,18 +500,18 @@
         <div id="albumNameWrapper">
           <label for="albumName">Album / Folder name</label>
           <input type="text" id="albumName" placeholder="%(playlist_title)s (auto from playlist)" autocomplete="off">
-          <div class="text-muted">Leave blank to use playlist title automatically, or type a custom folder name.</div>
+          <div class="text-muted">Leave blank to use the playlist name automatically, or type a custom album name.</div>
         </div>
 
         <!-- audio-only extras -->
         <div id="audioExtras">
           <label class="check-item" style="margin-bottom:0.6rem;">
             <input type="checkbox" id="useAudioExtras">
-            Custom folder &amp; numbering (for music playlists)
+            Use custom folder name (overrides album) &amp; numbering
           </label>
           <div class="row" id="audioExtrasFields" style="display:none; margin-bottom:0;">
             <div class="col">
-              <label for="customFolderName">Custom folder name (overrides album)</label>
+              <label for="customFolderName">Custom folder name</label>
               <input type="text" id="customFolderName" placeholder="e.g. my track" autocomplete="off">
             </div>
             <div class="col">
@@ -520,7 +520,7 @@
             </div>
           </div>
           <div class="text-muted" style="margin-top:0.4rem;">
-            Appends <code>/folder</code> to the save path. Numbering uses <code>--autonumber-start N -o "%(autonumber)d - %(title)s.%(ext)s"</code>.
+            When enabled, the custom folder overrides the album (falls back to album if blank). Numbering uses <code>--autonumber-start N -o "%(autonumber)d - %(title)s.%(ext)s"</code>.
           </div>
         </div>
       </div>
@@ -589,7 +589,7 @@
       let audioPreset = 'mp3';         // 'mp3' | 'm4a' | 'wav'
       let queue = [];                  // array of command strings
 
-      // Cache for per-mode path values (so switching keeps unsaved edits)
+      // Cache for per-mode path values
       const pathCache = {
         video: null,
         audio: null
@@ -650,7 +650,6 @@
       function syncPathForMode() {
         const current = pathCache[mode] !== null ? pathCache[mode] : loadPathForMode(mode);
         savePathInput.value = current;
-        // Update hint text
         const otherMode = mode === 'video' ? 'music' : 'video';
         const otherPath = loadPathForMode(mode === 'video' ? 'audio' : 'video');
         savePathHint.innerHTML = `${mode === 'video' ? 'Video' : 'Music'} mode default: <code>${mode === 'video' ? DEFAULT_PATH_VIDEO : DEFAULT_PATH_AUDIO}</code> — ${otherMode} mode default: <code>${otherPath}</code>. Each mode remembers its own path.`;
@@ -707,19 +706,20 @@
         // Determine effective save path (audio may append album/folder)
         let effectivePath = path;
         if (mode === 'audio') {
-          let subFolder = '';
+          // Resolve album name: typed value or %(playlist_title)s
+          const album = albumNameInput.value.trim() || '%(playlist_title)s';
+
+          // Default sub-folder is the album name.
+          // Only override with custom folder if extras enabled AND custom folder non-empty.
+          let subFolder = album;
           if (useAudioExtrasCheckbox.checked) {
-            const folder = customFolderNameInput.value.trim();
-            if (folder) subFolder = folder;
-          }
-          if (!subFolder) {
-            const album = albumNameInput.value.trim();
-            if (album) {
-              subFolder = album;
-            } else {
-              subFolder = '%(playlist_title)s';
+            const customFolder = customFolderNameInput.value.trim();
+            if (customFolder) {
+              subFolder = customFolder;
             }
+            // else: keep album as fallback
           }
+
           if (subFolder) {
             effectivePath = path.replace(/\/+$/, '') + '/' + subFolder;
           }
@@ -803,7 +803,6 @@
 
       // ----- EVENT HANDLERS -----
       function onModeChange(newMode) {
-        // Save current path for the *old* mode before switching
         if (mode !== newMode) {
           savePathForCurrentMode();
         }
@@ -816,9 +815,7 @@
         videoPresetsDiv.style.display = mode === 'video' ? 'block' : 'none';
         audioPresetsDiv.style.display = mode === 'audio' ? 'block' : 'none';
 
-        // Sync path input with the new mode's saved path
         syncPathForMode();
-
         updatePreview();
       }
 
@@ -892,21 +889,17 @@
 
       // ----- INIT & BINDINGS -----
 
-      // Preload both path caches from localStorage
       pathCache.video = loadPathForMode('video');
       pathCache.audio = loadPathForMode('audio');
 
-      // Sync input for the default mode (video)
       syncPathForMode();
 
-      // Mode toggle
       modeToggle.addEventListener('click', (e) => {
         const btn = e.target.closest('button');
         if (!btn) return;
         onModeChange(btn.dataset.mode);
       });
 
-      // Preset buttons
       videoPresetGrid.addEventListener('click', (e) => {
         const btn = e.target.closest('.preset-btn');
         if (!btn) return;
@@ -919,28 +912,23 @@
         onAudioPresetChange(btn.dataset.preset);
       });
 
-      // Audio extras
       useAudioExtrasCheckbox.addEventListener('change', onAudioExtrasToggle);
       customFolderNameInput.addEventListener('input', updatePreview);
       startNumberInput.addEventListener('input', updatePreview);
 
-      // Album name
       albumNameInput.addEventListener('input', updatePreview);
 
-      // Inputs affecting preview
       [urlInput, startInput, endInput, keepBothCheckbox, overwriteCheckbox].forEach(el => {
         el.addEventListener('input', updatePreview);
         el.addEventListener('change', updatePreview);
       });
 
-      // Save path input — persist for the active mode
       savePathInput.addEventListener('input', () => {
         savePathForCurrentMode();
         updatePreview();
       });
       savePathInput.addEventListener('blur', savePathForCurrentMode);
 
-      // Copy command
       copyCommandBtn.addEventListener('click', async () => {
         const cmd = buildCommand();
         await copyText(cmd);
@@ -964,7 +952,6 @@
         showFeedback(copyAllFeedback);
       });
 
-      // Initial UI sync
       onModeChange('video');
       onVideoPresetChange('1080p');
       onAudioExtrasToggle();
