@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+  <title>yt-dlp Command Builder</title>
+  <style>
+    /* ----- RESET & GLOBAL ----- */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    }
+
+    body {
+      background: #0f0f11;
+      color: #f0f0f2;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      padding: 1rem;
+      line-height: 1.5;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    /* ----- CARDS & BORDERS ----- */
+    .card {
+      background: #1a1a1e;
+      border: 1px solid #2c2c32;
+      border-radius: 16px;
+      padding: 1.25rem 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #a0a0b0;
+      margin-bottom: 1rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-title i {
+      font-style: normal;
+      font-size: 1.1rem;
+    }
+
+    /* ----- FORM ELEMENTS ----- */
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #b0b0c0;
+      margin-bottom: 0.3rem;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      background: #0f0f12;
+      border: 1px solid #33333a;
+      border-radius: 10px;
+      padding: 0.65rem 0.9rem;
+      color: #ffffff;
+      font-size: 0.95rem;
+      transition: border 0.2s;
+      outline: none;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      border-color: #4a80f0;
+    }
+
+    input[type="text"]::placeholder,
+    input[type="number"]::placeholder {
+      color: #5a5a6a;
+      font-family: system-ui, sans-serif;
+      font-weight: 400;
+    }
+
+    /* hide number spinners for cleaner look */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      margin-bottom: 1rem;
+    }
+
+    .col {
+      flex: 1 1 140px;
+      min-width: 0;
+    }
+
+    .col-wide {
+      flex: 2 1 240px;
+    }
+
+    /* ----- TOGGLE / RADIO GROUP ----- */
+    .mode-toggle {
+      display: flex;
+      background: #0f0f12;
+      border-radius: 12px;
+      padding: 0.2rem;
+      border: 1px solid #2e2e36;
+      margin-bottom: 1rem;
+    }
+
+    .mode-toggle button {
+      flex: 1;
+      padding: 0.55rem 0.5rem;
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      color: #a0a0b0;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      font-family: inherit;
+    }
+
+    .mode-toggle button.active {
+      background: #2a2a32;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+
+    .preset-btn {
+      background: #0f0f12;
+      border: 1px solid #2e2e36;
+      border-radius: 40px;
+      padding: 0.5rem 1rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #c0c0d0;
+      cursor: pointer;
+      transition: all 0.15s;
+      flex: 1 1 auto;
+      white-space: nowrap;
+    }
+
+    .preset-btn:hover {
+      border-color: #4a80f0;
+      color: #ffffff;
+    }
+
+    .preset-btn.active {
+      background: #4a80f0;
+      border-color: #4a80f0;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    /* ----- CHECKBOXES ----- */
+    .check-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      margin-top: 0.5rem;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.9rem;
+      color: #d0d0e0;
+      cursor: pointer;
+    }
+
+    .check-item input[type="checkbox"] {
+      width: 1.2rem;
+      height: 1.2rem;
+      accent-color: #4a80f0;
+      cursor: pointer;
+      background: #0f0f12;
+      border: 1px solid #3a3a44;
+      border-radius: 5px;
+    }
+
+    /* ----- BUTTONS ----- */
+    .btn {
+      background: #2a2a32;
+      border: 1px solid #3a3a44;
+      border-radius: 40px;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #e0e0f0;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      font-family: inherit;
+    }
+
+    .btn:hover {
+      background: #35353f;
+      border-color: #5a5a6a;
+    }
+
+    .btn-primary {
+      background: #4a80f0;
+      border-color: #4a80f0;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #3a6ad0;
+      border-color: #3a6ad0;
+    }
+
+    .btn-small {
+      padding: 0.4rem 0.9rem;
+      font-size: 0.75rem;
+    }
+
+    .btn-danger {
+      background: #2a1a1a;
+      border-color: #5a2a2a;
+      color: #f0a0a0;
+    }
+
+    .btn-danger:hover {
+      background: #3a1a1a;
+      border-color: #8a3a3a;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 1rem;
+    }
+
+    /* ----- CODE PREVIEW ----- */
+    .preview-box {
+      background: #0b0b0e;
+      border: 1px solid #2c2c34;
+      border-radius: 12px;
+      padding: 1rem;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.85rem;
+      line-height: 1.7;
+      color: #e0e0f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: auto;
+      margin: 0.75rem 0 0.5rem;
+      min-height: 4rem;
+      position: relative;
+    }
+
+    .preview-box .hl {
+      color: #7aaaf0;
+    }
+
+    /* ----- QUEUE ----- */
+    .queue-list {
+      list-style: none;
+      margin: 0.75rem 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      max-height: 280px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .queue-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      background: #0f0f12;
+      border: 1px solid #2c2c34;
+      border-radius: 10px;
+      padding: 0.6rem 0.75rem;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.75rem;
+      color: #d0d0e0;
+      word-break: break-word;
+    }
+
+    .queue-item .cmd-text {
+      flex: 1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .queue-item .del-btn {
+      background: transparent;
+      border: none;
+      color: #a05050;
+      font-size: 1.2rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 0.2rem;
+      transition: color 0.15s;
+      flex-shrink: 0;
+    }
+
+    .queue-item .del-btn:hover {
+      color: #f05050;
+    }
+
+    .queue-empty {
+      color: #6a6a7a;
+      font-size: 0.85rem;
+      padding: 0.5rem 0;
+      font-style: italic;
+    }
+
+    .queue-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+
+    .join-toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: #b0b0c0;
+      cursor: pointer;
+    }
+
+    .join-toggle input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      accent-color: #4a80f0;
+    }
+
+    /* ----- COPY FEEDBACK ----- */
+    .copied-feedback {
+      display: inline-block;
+      margin-left: 0.5rem;
+      color: #6fcf97;
+      font-weight: 500;
+      font-size: 0.75rem;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .copied-feedback.show {
+      opacity: 1;
+    }
+
+    /* ----- UTILS ----- */
+    .mt-1 { margin-top: 0.75rem; }
+    .mb-0 { margin-bottom: 0; }
+    .text-muted { color: #8a8a9a; font-size: 0.75rem; }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+
+    /* audio-only extras */
+    #audioExtras {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px dashed #2e2e36;
+    }
+
+    /* scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f0f12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3a3a44;
+      border-radius: 10px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #5a5a6a;
+    }
+
+    /* mobile */
+    @media (max-width: 520px) {
+      body { padding: 0.6rem; }
+      .card { padding: 1rem; }
+      .row { flex-direction: column; gap: 0.7rem; }
+      .col { flex: 1 1 auto; }
+      .preset-btn { font-size: 0.7rem; padding: 0.45rem 0.8rem; white-space: normal; }
+      .btn { font-size: 0.8rem; padding: 0.55rem 1rem; }
+      .queue-footer { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- SAVE PATH / SETUP CARD -->
+    <div class="card">
+      <div class="card-title"><i>📁</i> Download folder</div>
+      <div class="row">
+        <div class="col-wide">
+          <label for="savePath">Save path (persistent)</label>
+          <input type="text" id="savePath" value="/Users/sumit/Documents/Youtube clips" placeholder="e.g. /Users/you/Downloads/yt-dlp" autocomplete="off">
+        </div>
+      </div>
+      <div class="text-muted">Path is stored locally and used in <code>-P "..."</code>.</div>
+    </div>
+
+    <!-- CLIP / URL + TIMESTAMPS -->
+    <div class="card">
+      <div class="card-title"><i>🎬</i> Video & timestamps</div>
+      <div class="row">
+        <div class="col-wide">
+          <label for="urlInput">YouTube URL</label>
+          <input type="text" id="urlInput" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="row">
+        <div class="col">
+          <label for="startTime">Start time (SS / MM:SS / HH:MM:SS)</label>
+          <input type="text" id="startTime" placeholder="e.g. 1:30 or 0:01:30" autocomplete="off">
+        </div>
+        <div class="col">
+          <label for="endTime">End time (SS / MM:SS / HH:MM:SS)</label>
+          <input type="text" id="endTime" placeholder="e.g. 2:45 or 0:02:45" autocomplete="off">
+        </div>
+      </div>
+      <div class="text-muted">Leave blank for full video. Times are auto‑normalized.</div>
+    </div>
+
+    <!-- MODE & QUALITY -->
+    <div class="card">
+      <div class="card-title"><i>⚙️</i> Mode & quality</div>
+
+      <div class="mode-toggle" id="modeToggle">
+        <button data-mode="video" class="active">📹 Video + Audio</button>
+        <button data-mode="audio">🎵 Audio Only</button>
+      </div>
+
+      <!-- Video presets -->
+      <div id="videoPresets">
+        <label>Video preset</label>
+        <div class="preset-grid" id="videoPresetGrid">
+          <button class="preset-btn" data-preset="4k">4K (2160p)</button>
+          <button class="preset-btn active" data-preset="1080p">1080p (Best)</button>
+          <button class="preset-btn" data-preset="1080p-h264">1080p (QuickTime H.264)</button>
+          <button class="preset-btn" data-preset="720p">720p</button>
+        </div>
+      </div>
+
+      <!-- Audio presets + extras -->
+      <div id="audioPresets" style="display: none;">
+        <label>Audio preset</label>
+        <div class="preset-grid" id="audioPresetGrid">
+          <button class="preset-btn active" data-preset="mp3">MP3 (Best)</button>
+          <button class="preset-btn" data-preset="m4a">M4A (Apple/AAC)</button>
+          <button class="preset-btn" data-preset="wav">WAV (Lossless)</button>
+        </div>
+
+        <!-- NEW: audio-only extras -->
+        <div id="audioExtras">
+          <label class="check-item" style="margin-bottom:0.6rem;">
+            <input type="checkbox" id="useAudioExtras">
+            Custom folder &amp; numbering (for music playlists)
+          </label>
+          <div class="row" id="audioExtrasFields" style="display:none; margin-bottom:0;">
+            <div class="col">
+              <label for="customFolderName">Custom folder name</label>
+              <input type="text" id="customFolderName" placeholder="e.g. my track" autocomplete="off">
+            </div>
+            <div class="col">
+              <label for="startNumber">Start numbering from</label>
+              <input type="number" id="startNumber" placeholder="e.g. 99" min="1" autocomplete="off">
+            </div>
+          </div>
+          <div class="text-muted" style="margin-top:0.4rem;">
+            Appends <code>/folder</code> to the save path. Numbering uses <code>--autonumber-start N -o "%(autonumber)d - %(title)s.%(ext)s"</code>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FILENAME & OVERWRITE -->
+    <div class="card">
+      <div class="card-title"><i>💾</i> Filename & overwrite</div>
+      <div class="check-group">
+        <label class="check-item">
+          <input type="checkbox" id="keepBothClips" checked>
+          Keep both clips (Recommended) — adds section to filename
+        </label>
+        <label class="check-item">
+          <input type="checkbox" id="overwriteExisting">
+          Overwrite existing file (--force-overwrites)
+        </label>
+      </div>
+    </div>
+
+    <!-- LIVE PREVIEW & COPY -->
+    <div class="card">
+      <div class="card-title"><i>📋</i> Live command preview</div>
+      <div class="preview-box" id="commandPreview">yt-dlp -P "/Users/sumit/Documents/Youtube clips" ...</div>
+      <div class="flex-between">
+        <button class="btn btn-primary" id="copyCommandBtn">
+          📋 Copy Command
+          <span class="copied-feedback" id="copyFeedback">Copied!</span>
+        </button>
+        <button class="btn" id="addToQueueBtn">➕ Add to Queue</button>
+      </div>
+    </div>
+
+    <!-- BATCH QUEUE -->
+    <div class="card">
+      <div class="flex-between">
+        <div class="card-title" style="margin-bottom:0;"><i>📚</i> Batch Queue</div>
+        <button class="btn btn-small btn-danger" id="clearQueueBtn">Clear Queue</button>
+      </div>
+      <ul class="queue-list" id="queueList">
+        <li class="queue-empty">No commands queued yet.</li>
+      </ul>
+      <div class="queue-footer">
+        <label class="join-toggle">
+          <input type="checkbox" id="joinWithAmp"> Join with &amp;&amp;
+        </label>
+        <button class="btn btn-small btn-primary" id="copyAllBtn">
+          📋 Copy All Commands
+          <span class="copied-feedback" id="copyAllFeedback">Copied!</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function() {
+      // ----- STATE -----
+      const STORAGE_KEY = 'ytdlp_save_path';
+      const DEFAULT_PATH = '/Users/sumit/Documents/Youtube clips';
+
+      let mode = 'video';               // 'video' | 'audio'
+      let videoPreset = '1080p';       // '4k' | '1080p' | '1080p-h264' | '720p'
+      let audioPreset = 'mp3';         // 'mp3' | 'm4a' | 'wav'
+      let queue = [];                  // array of command strings
+
+      // DOM refs
+      const savePathInput = document.getElementById('savePath');
+      const urlInput = document.getElementById('urlInput');
+      const startInput = document.getElementById('startTime');
+      const endInput = document.getElementById('endTime');
+      const keepBothCheckbox = document.getElementById('keepBothClips');
+      const overwriteCheckbox = document.getElementById('overwriteExisting');
+      const commandPreview = document.getElementById('commandPreview');
+      const copyCommandBtn = document.getElementById('copyCommandBtn');
+      const copyFeedback = document.getElementById('copyFeedback');
+      const addToQueueBtn = document.getElementById('addToQueueBtn');
+      const queueList = document.getElementById('queueList');
+      const clearQueueBtn = document.getElementById('clearQueueBtn');
+      const joinWithAmpCheckbox = document.getElementById('joinWithAmp');
+      const copyAllBtn = document.getElementById('copyAllBtn');
+      const copyAllFeedback = document.getElementById('copyAllFeedback');
+
+      const modeToggle = document.getElementById('modeToggle');
+      const videoPresetsDiv = document.getElementById('videoPresets');
+      const audioPresetsDiv = document.getElementById('audioPresets');
+      const videoPresetGrid = document.getElementById('videoPresetGrid');
+      const audioPresetGrid = document.getElementById('audioPresetGrid');
+
+      // NEW audio extras refs
+      const useAudioExtrasCheckbox = document.getElementById('useAudioExtras');
+      const audioExtrasFields = document.getElementById('audioExtrasFields');
+      const customFolderNameInput = document.getElementById('customFolderName');
+      const startNumberInput = document.getElementById('startNumber');
+
+      // ----- HELPERS -----
+      function loadSavePath() {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored !== null) {
+          savePathInput.value = stored;
+        } else {
+          savePathInput.value = DEFAULT_PATH;
+          localStorage.setItem(STORAGE_KEY, DEFAULT_PATH);
+        }
+      }
+
+      function persistSavePath() {
+        const val = savePathInput.value.trim();
+        localStorage.setItem(STORAGE_KEY, val);
+      }
+
+      // Normalize time string to HH:MM:SS, returns null if empty/invalid
+      function normalizeTime(raw) {
+        if (!raw || raw.trim() === '') return null;
+        const trimmed = raw.trim();
+
+        // If it's only digits (SS)
+        if (/^\d+$/.test(trimmed)) {
+          const sec = parseInt(trimmed, 10);
+          return `00:00:${sec.toString().padStart(2, '0')}`;
+        }
+
+        // Split by colon
+        const parts = trimmed.split(':').map(p => p.trim());
+        if (parts.length === 2) {
+          // MM:SS
+          const min = parts[0];
+          const sec = parts[1];
+          if (!/^\d+$/.test(min) || !/^\d+$/.test(sec)) return null;
+          return `00:${min.padStart(2, '0')}:${sec.padStart(2, '0')}`;
+        } else if (parts.length === 3) {
+          // HH:MM:SS
+          const hh = parts[0];
+          const mm = parts[1];
+          const ss = parts[2];
+          if (!/^\d+$/.test(hh) || !/^\d+$/.test(mm) || !/^\d+$/.test(ss)) return null;
+          return `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}:${ss.padStart(2, '0')}`;
+        }
+        // fallback: invalid
+        return null;
+      }
+
+      // Build the command string based on current state
+      function buildCommand() {
+        const path = savePathInput.value.trim() || DEFAULT_PATH;
+        const url = urlInput.value.trim() || 'https://www.youtube.com/watch?v=...';
+
+        const startRaw = startInput.value.trim();
+        const endRaw = endInput.value.trim();
+        const startNorm = normalizeTime(startRaw);
+        const endNorm = normalizeTime(endRaw);
+
+        const keepBoth = keepBothCheckbox.checked;
+        const overwrite = overwriteCheckbox.checked;
+
+        // Base command
+        let parts = ['yt-dlp'];
+
+        // Determine effective save path (audio may append custom folder)
+        let effectivePath = path;
+        if (mode === 'audio' && useAudioExtrasCheckbox.checked) {
+          const folder = customFolderNameInput.value.trim();
+          if (folder) {
+            // avoid double slash
+            effectivePath = path.replace(/\/+$/, '') + '/' + folder;
+          }
+        }
+
+        // Path
+        parts.push(`-P "${effectivePath}"`);
+
+        // Video / Audio format flags
+        if (mode === 'video') {
+          if (videoPreset === '4k') {
+            parts.push(`-f "bestvideo[height<=2160]+bestaudio/best[height<=2160]" --merge-output-format mp4`);
+          } else if (videoPreset === '1080p') {
+            parts.push(`-f "bestvideo[height<=1080]+bestaudio/best[height<=1080]" --merge-output-format mp4`);
+          } else if (videoPreset === '1080p-h264') {
+            parts.push(`-S "vcodec:h264,ext:mp4:m4a" --merge-output-format mp4`);
+          } else if (videoPreset === '720p') {
+            parts.push(`-f "bestvideo[height<=720]+bestaudio/best[height<=720]" --merge-output-format mp4`);
+          }
+        } else {
+          // audio
+          if (audioPreset === 'mp3') {
+            parts.push(`-f "bestaudio/best" -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
+          } else if (audioPreset === 'm4a') {
+            parts.push(`-f "bestaudio/best" -x --audio-format m4a --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
+          } else if (audioPreset === 'wav') {
+            parts.push(`-f "bestaudio/best" -x --audio-format wav --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
+          }
+
+          // Audio extras: numbering & custom output template
+          if (useAudioExtrasCheckbox.checked) {
+            const startNum = startNumberInput.value.trim();
+            if (startNum && /^\d+$/.test(startNum) && parseInt(startNum, 10) > 0) {
+              parts.push(`--autonumber-start ${parseInt(startNum, 10)} -o "%(autonumber)d - %(title)s.%(ext)s"`);
+            }
+            // If no start number is provided, we fall through to default template below
+          }
+        }
+
+        // Section times if both provided and valid
+        if (startNorm && endNorm) {
+          parts.push(`--download-sections "*${startNorm}-${endNorm}" --force-keyframes-at-cuts`);
+        }
+
+        // Filename template for video sections (if keepBoth and times present)
+        if (mode === 'video' && keepBoth && startNorm && endNorm) {
+          parts.push(`-o "%(title)s [%(id)s] [%(section_start)s-%(section_end)s].%(ext)s"`);
+        }
+
+        // Overwrite
+        if (overwrite) {
+          parts.push('--force-overwrites');
+        }
+
+        // URL (last)
+        parts.push(`"${url}"`);
+
+        return parts.join(' ');
+      }
+
+      // Update preview
+      function updatePreview() {
+        commandPreview.textContent = buildCommand();
+      }
+
+      // Render queue
+      function renderQueue() {
+        if (queue.length === 0) {
+          queueList.innerHTML = '<li class="queue-empty">No commands queued yet.</li>';
+          return;
+        }
+        let html = '';
+        queue.forEach((cmd, index) => {
+          html += `<li class="queue-item">
+            <span class="cmd-text">${escapeHtml(cmd)}</span>
+            <button class="del-btn" data-index="${index}" title="Remove">✕</button>
+          </li>`;
+        });
+        queueList.innerHTML = html;
+      }
+
+      // Escape HTML (simple)
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // ----- EVENT HANDLERS -----
+      function onModeChange(newMode) {
+        mode = newMode;
+        // update toggle buttons
+        document.querySelectorAll('#modeToggle button').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.mode === mode);
+        });
+        // show/hide preset groups
+        videoPresetsDiv.style.display = mode === 'video' ? 'block' : 'none';
+        audioPresetsDiv.style.display = mode === 'audio' ? 'block' : 'none';
+        updatePreview();
+      }
+
+      function onVideoPresetChange(preset) {
+        videoPreset = preset;
+        document.querySelectorAll('#videoPresetGrid .preset-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.preset === preset);
+        });
+        updatePreview();
+      }
+
+      function onAudioPresetChange(preset) {
+        audioPreset = preset;
+        document.querySelectorAll('#audioPresetGrid .preset-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.preset === preset);
+        });
+        updatePreview();
+      }
+
+      // New: audio extras toggle
+      function onAudioExtrasToggle() {
+        audioExtrasFields.style.display = useAudioExtrasCheckbox.checked ? 'flex' : 'none';
+        updatePreview();
+      }
+
+      // Copy feedback helper
+      function showFeedback(el, duration = 1500) {
+        el.classList.add('show');
+        setTimeout(() => el.classList.remove('show'), duration);
+      }
+
+      // Copy to clipboard
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (err) {
+          // fallback
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          return true;
+        }
+      }
+
+      // Add to queue
+      function addToQueue() {
+        const cmd = buildCommand();
+        queue.push(cmd);
+        renderQueue();
+      }
+
+      // Clear queue
+      function clearQueue() {
+        queue = [];
+        renderQueue();
+      }
+
+      // Delete queue item
+      function deleteQueueItem(index) {
+        queue.splice(index, 1);
+        renderQueue();
+      }
+
+      // Get joined/all commands text
+      function getCopyAllText() {
+        if (queue.length === 0) return '';
+        if (joinWithAmpCheckbox.checked) {
+          return queue.join(' && ');
+        } else {
+          return queue.join('\n');
+        }
+      }
+
+      // ----- INIT & BINDINGS -----
+
+      // Load saved path
+      loadSavePath();
+
+      // Mode toggle
+      modeToggle.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        onModeChange(btn.dataset.mode);
+      });
+
+      // Preset buttons (video)
+      videoPresetGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.preset-btn');
+        if (!btn) return;
+        onVideoPresetChange(btn.dataset.preset);
+      });
+
+      // Preset buttons (audio)
+      audioPresetGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.preset-btn');
+        if (!btn) return;
+        onAudioPresetChange(btn.dataset.preset);
+      });
+
+      // Audio extras checkbox
+      useAudioExtrasCheckbox.addEventListener('change', onAudioExtrasToggle);
+
+      // Audio extras inputs affect preview
+      customFolderNameInput.addEventListener('input', updatePreview);
+      startNumberInput.addEventListener('input', updatePreview);
+
+      // Inputs that affect preview
+      [urlInput, startInput, endInput, keepBothCheckbox, overwriteCheckbox].forEach(el => {
+        el.addEventListener('input', updatePreview);
+        el.addEventListener('change', updatePreview);
+      });
+
+      // Save path input
+      savePathInput.addEventListener('input', () => {
+        persistSavePath();
+        updatePreview();
+      });
+      // also on blur to be safe
+      savePathInput.addEventListener('blur', persistSavePath);
+
+      // Copy command
+      copyCommandBtn.addEventListener('click', async () => {
+        const cmd = buildCommand();
+        await copyText(cmd);
+        showFeedback(copyFeedback);
+      });
+
+      // Add to queue
+      addToQueueBtn.addEventListener('click', addToQueue);
+
+      // Clear queue
+      clearQueueBtn.addEventListener('click', clearQueue);
+
+      // Queue list – delete buttons (event delegation)
+      queueList.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.del-btn');
+        if (!delBtn) return;
+        const index = parseInt(delBtn.dataset.index, 10);
+        if (!isNaN(index)) deleteQueueItem(index);
+      });
+
+      // Copy all
+      copyAllBtn.addEventListener('click', async () => {
+        const text = getCopyAllText();
+        if (!text) {
+          return;
+        }
+        await copyText(text);
+        showFeedback(copyAllFeedback);
+      });
+
+      // Initial updates
+      updatePreview();
+      renderQueue();
+
+      // Ensure mode preset UI matches defaults (video active, 1080p active)
+      onModeChange('video');
+      onVideoPresetChange('1080p');
+
+      // ensure audio extras hidden initially
+      onAudioExtrasToggle();
+
+    })();
+  </script>
+</body>
+</html>
