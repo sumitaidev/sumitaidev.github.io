@@ -438,11 +438,11 @@
       <div class="card-title"><i>📁</i> Download folder</div>
       <div class="row">
         <div class="col-wide">
-          <label for="savePath">Save path (persistent)</label>
-          <input type="text" id="savePath" value="/Users/sumit/Documents/Youtube clips" placeholder="e.g. /Users/you/Downloads/yt-dlp" autocomplete="off">
+          <label for="savePath">Save path (persistent, per‑mode)</label>
+          <input type="text" id="savePath" value="/Volumes/my back up/2" placeholder="e.g. /Volumes/my back up/2" autocomplete="off">
         </div>
       </div>
-      <div class="text-muted">Path is stored locally and used in <code>-P "..."</code>.</div>
+      <div class="text-muted" id="savePathHint">Video mode default: <code>/Volumes/my back up/2</code> — music mode default: <code>/Volumes/my back up/1</code>. Each mode remembers its own path.</div>
     </div>
 
     <!-- CLIP / URL + TIMESTAMPS -->
@@ -496,14 +496,14 @@
           <button class="preset-btn" data-preset="wav">WAV (Lossless)</button>
         </div>
 
-        <!-- NEW: album / folder name -->
+        <!-- album / folder name -->
         <div id="albumNameWrapper">
           <label for="albumName">Album / Folder name</label>
           <input type="text" id="albumName" placeholder="%(playlist_title)s (auto from playlist)" autocomplete="off">
           <div class="text-muted">Leave blank to use playlist title automatically, or type a custom folder name.</div>
         </div>
 
-        <!-- NEW: audio-only extras -->
+        <!-- audio-only extras -->
         <div id="audioExtras">
           <label class="check-item" style="margin-bottom:0.6rem;">
             <input type="checkbox" id="useAudioExtras">
@@ -544,7 +544,7 @@
     <!-- LIVE PREVIEW & COPY -->
     <div class="card">
       <div class="card-title"><i>📋</i> Live command preview</div>
-      <div class="preview-box" id="commandPreview">yt-dlp -P "/Users/sumit/Documents/Youtube clips" ...</div>
+      <div class="preview-box" id="commandPreview">yt-dlp -P "/Volumes/my back up/2" ...</div>
       <div class="flex-between">
         <button class="btn btn-primary" id="copyCommandBtn">
           📋 Copy Command
@@ -579,16 +579,25 @@
   <script>
     (function() {
       // ----- STATE -----
-      const STORAGE_KEY = 'ytdlp_save_path';
-      const DEFAULT_PATH = '/Users/sumit/Documents/Youtube clips';
+      const STORAGE_KEY_VIDEO = 'ytdlp_path_video';
+      const STORAGE_KEY_AUDIO = 'ytdlp_path_audio';
+      const DEFAULT_PATH_VIDEO = '/Volumes/my back up/2';
+      const DEFAULT_PATH_AUDIO = '/Volumes/my back up/1';
 
       let mode = 'video';               // 'video' | 'audio'
       let videoPreset = '1080p';       // '4k' | '1080p' | '1080p-h264' | '720p'
       let audioPreset = 'mp3';         // 'mp3' | 'm4a' | 'wav'
       let queue = [];                  // array of command strings
 
+      // Cache for per-mode path values (so switching keeps unsaved edits)
+      const pathCache = {
+        video: null,
+        audio: null
+      };
+
       // DOM refs
       const savePathInput = document.getElementById('savePath');
+      const savePathHint = document.getElementById('savePathHint');
       const urlInput = document.getElementById('urlInput');
       const startInput = document.getElementById('startTime');
       const endInput = document.getElementById('endTime');
@@ -610,65 +619,79 @@
       const videoPresetGrid = document.getElementById('videoPresetGrid');
       const audioPresetGrid = document.getElementById('audioPresetGrid');
 
-      // NEW audio extras refs
+      // audio extras refs
       const useAudioExtrasCheckbox = document.getElementById('useAudioExtras');
       const audioExtrasFields = document.getElementById('audioExtrasFields');
       const customFolderNameInput = document.getElementById('customFolderName');
       const startNumberInput = document.getElementById('startNumber');
 
-      // NEW album name ref
+      // album name ref
       const albumNameInput = document.getElementById('albumName');
 
-      // ----- HELPERS -----
-      function loadSavePath() {
-        const stored = localStorage.getItem(STORAGE_KEY);
+      // ----- SAVE PATH HELPERS (per mode) -----
+      function loadPathForMode(m) {
+        const key = m === 'video' ? STORAGE_KEY_VIDEO : STORAGE_KEY_AUDIO;
+        const def = m === 'video' ? DEFAULT_PATH_VIDEO : DEFAULT_PATH_AUDIO;
+        const stored = localStorage.getItem(key);
         if (stored !== null) {
-          savePathInput.value = stored;
+          return stored;
         } else {
-          savePathInput.value = DEFAULT_PATH;
-          localStorage.setItem(STORAGE_KEY, DEFAULT_PATH);
+          localStorage.setItem(key, def);
+          return def;
         }
       }
 
-      function persistSavePath() {
-        const val = savePathInput.value.trim();
-        localStorage.setItem(STORAGE_KEY, val);
+      function persistPathForMode(m, val) {
+        const key = m === 'video' ? STORAGE_KEY_VIDEO : STORAGE_KEY_AUDIO;
+        localStorage.setItem(key, val);
       }
 
-      // Normalize time string to HH:MM:SS, returns null if empty/invalid
+      // Sync the input + hint with current mode
+      function syncPathForMode() {
+        const current = pathCache[mode] !== null ? pathCache[mode] : loadPathForMode(mode);
+        savePathInput.value = current;
+        // Update hint text
+        const otherMode = mode === 'video' ? 'music' : 'video';
+        const otherPath = loadPathForMode(mode === 'video' ? 'audio' : 'video');
+        savePathHint.innerHTML = `${mode === 'video' ? 'Video' : 'Music'} mode default: <code>${mode === 'video' ? DEFAULT_PATH_VIDEO : DEFAULT_PATH_AUDIO}</code> — ${otherMode} mode default: <code>${otherPath}</code>. Each mode remembers its own path.`;
+      }
+
+      // Save current input into cache + localStorage for the active mode
+      function savePathForCurrentMode() {
+        const val = savePathInput.value.trim();
+        pathCache[mode] = val;
+        persistPathForMode(mode, val);
+      }
+
+      // ----- TIME NORMALIZATION -----
       function normalizeTime(raw) {
         if (!raw || raw.trim() === '') return null;
         const trimmed = raw.trim();
 
-        // If it's only digits (SS)
         if (/^\d+$/.test(trimmed)) {
           const sec = parseInt(trimmed, 10);
           return `00:00:${sec.toString().padStart(2, '0')}`;
         }
 
-        // Split by colon
         const parts = trimmed.split(':').map(p => p.trim());
         if (parts.length === 2) {
-          // MM:SS
           const min = parts[0];
           const sec = parts[1];
           if (!/^\d+$/.test(min) || !/^\d+$/.test(sec)) return null;
           return `00:${min.padStart(2, '0')}:${sec.padStart(2, '0')}`;
         } else if (parts.length === 3) {
-          // HH:MM:SS
           const hh = parts[0];
           const mm = parts[1];
           const ss = parts[2];
           if (!/^\d+$/.test(hh) || !/^\d+$/.test(mm) || !/^\d+$/.test(ss)) return null;
           return `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}:${ss.padStart(2, '0')}`;
         }
-        // fallback: invalid
         return null;
       }
 
-      // Build the command string based on current state
+      // ----- BUILD COMMAND -----
       function buildCommand() {
-        const path = savePathInput.value.trim() || DEFAULT_PATH;
+        const path = savePathInput.value.trim() || (mode === 'video' ? DEFAULT_PATH_VIDEO : DEFAULT_PATH_AUDIO);
         const url = urlInput.value.trim() || 'https://www.youtube.com/watch?v=...';
 
         const startRaw = startInput.value.trim();
@@ -679,26 +702,21 @@
         const keepBoth = keepBothCheckbox.checked;
         const overwrite = overwriteCheckbox.checked;
 
-        // Base command
         let parts = ['yt-dlp'];
 
         // Determine effective save path (audio may append album/folder)
         let effectivePath = path;
         if (mode === 'audio') {
           let subFolder = '';
-          // Priority: custom folder (if extras enabled and filled) > album name > playlist_title default
           if (useAudioExtrasCheckbox.checked) {
             const folder = customFolderNameInput.value.trim();
-            if (folder) {
-              subFolder = folder;
-            }
+            if (folder) subFolder = folder;
           }
           if (!subFolder) {
             const album = albumNameInput.value.trim();
             if (album) {
               subFolder = album;
             } else {
-              // default to playlist_title template
               subFolder = '%(playlist_title)s';
             }
           }
@@ -707,10 +725,8 @@
           }
         }
 
-        // Path
         parts.push(`-P "${effectivePath}"`);
 
-        // Video / Audio format flags
         if (mode === 'video') {
           if (videoPreset === '4k') {
             parts.push(`-f "bestvideo[height<=2160]+bestaudio/best[height<=2160]" --merge-output-format mp4`);
@@ -722,7 +738,6 @@
             parts.push(`-f "bestvideo[height<=720]+bestaudio/best[height<=720]" --merge-output-format mp4`);
           }
         } else {
-          // audio
           if (audioPreset === 'mp3') {
             parts.push(`-f "bestaudio/best" -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
           } else if (audioPreset === 'm4a') {
@@ -731,13 +746,11 @@
             parts.push(`-f "bestaudio/best" -x --audio-format wav --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
           }
 
-          // Audio extras: numbering & custom output template
           if (useAudioExtrasCheckbox.checked) {
             const startNum = startNumberInput.value.trim();
             if (startNum && /^\d+$/.test(startNum) && parseInt(startNum, 10) > 0) {
               parts.push(`--autonumber-start ${parseInt(startNum, 10)} -o "%(autonumber)d - %(title)s.%(ext)s"`);
             }
-            // If no start number is provided, we fall through to default template below
           }
           // If no custom numbering template was added, use the default playlist template
           if (!useAudioExtrasCheckbox.checked || !startNumberInput.value.trim()) {
@@ -745,33 +758,28 @@
           }
         }
 
-        // Section times if both provided and valid
         if (startNorm && endNorm) {
           parts.push(`--download-sections "*${startNorm}-${endNorm}" --force-keyframes-at-cuts`);
         }
 
-        // Filename template for video sections (if keepBoth and times present)
         if (mode === 'video' && keepBoth && startNorm && endNorm) {
           parts.push(`-o "%(title)s [%(id)s] [%(section_start)s-%(section_end)s].%(ext)s"`);
         }
 
-        // Overwrite
         if (overwrite) {
           parts.push('--force-overwrites');
         }
 
-        // URL (last)
         parts.push(`"${url}"`);
 
         return parts.join(' ');
       }
 
-      // Update preview
       function updatePreview() {
         commandPreview.textContent = buildCommand();
       }
 
-      // Render queue
+      // ----- QUEUE -----
       function renderQueue() {
         if (queue.length === 0) {
           queueList.innerHTML = '<li class="queue-empty">No commands queued yet.</li>';
@@ -787,7 +795,6 @@
         queueList.innerHTML = html;
       }
 
-      // Escape HTML (simple)
       function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
@@ -796,14 +803,22 @@
 
       // ----- EVENT HANDLERS -----
       function onModeChange(newMode) {
+        // Save current path for the *old* mode before switching
+        if (mode !== newMode) {
+          savePathForCurrentMode();
+        }
         mode = newMode;
-        // update toggle buttons
+
         document.querySelectorAll('#modeToggle button').forEach(btn => {
           btn.classList.toggle('active', btn.dataset.mode === mode);
         });
-        // show/hide preset groups
+
         videoPresetsDiv.style.display = mode === 'video' ? 'block' : 'none';
         audioPresetsDiv.style.display = mode === 'audio' ? 'block' : 'none';
+
+        // Sync path input with the new mode's saved path
+        syncPathForMode();
+
         updatePreview();
       }
 
@@ -823,25 +838,21 @@
         updatePreview();
       }
 
-      // New: audio extras toggle
       function onAudioExtrasToggle() {
         audioExtrasFields.style.display = useAudioExtrasCheckbox.checked ? 'flex' : 'none';
         updatePreview();
       }
 
-      // Copy feedback helper
       function showFeedback(el, duration = 1500) {
         el.classList.add('show');
         setTimeout(() => el.classList.remove('show'), duration);
       }
 
-      // Copy to clipboard
       async function copyText(text) {
         try {
           await navigator.clipboard.writeText(text);
           return true;
         } catch (err) {
-          // fallback
           const ta = document.createElement('textarea');
           ta.value = text;
           ta.style.position = 'fixed';
@@ -854,26 +865,22 @@
         }
       }
 
-      // Add to queue
       function addToQueue() {
         const cmd = buildCommand();
         queue.push(cmd);
         renderQueue();
       }
 
-      // Clear queue
       function clearQueue() {
         queue = [];
         renderQueue();
       }
 
-      // Delete queue item
       function deleteQueueItem(index) {
         queue.splice(index, 1);
         renderQueue();
       }
 
-      // Get joined/all commands text
       function getCopyAllText() {
         if (queue.length === 0) return '';
         if (joinWithAmpCheckbox.checked) {
@@ -885,8 +892,12 @@
 
       // ----- INIT & BINDINGS -----
 
-      // Load saved path
-      loadSavePath();
+      // Preload both path caches from localStorage
+      pathCache.video = loadPathForMode('video');
+      pathCache.audio = loadPathForMode('audio');
+
+      // Sync input for the default mode (video)
+      syncPathForMode();
 
       // Mode toggle
       modeToggle.addEventListener('click', (e) => {
@@ -895,43 +906,39 @@
         onModeChange(btn.dataset.mode);
       });
 
-      // Preset buttons (video)
+      // Preset buttons
       videoPresetGrid.addEventListener('click', (e) => {
         const btn = e.target.closest('.preset-btn');
         if (!btn) return;
         onVideoPresetChange(btn.dataset.preset);
       });
 
-      // Preset buttons (audio)
       audioPresetGrid.addEventListener('click', (e) => {
         const btn = e.target.closest('.preset-btn');
         if (!btn) return;
         onAudioPresetChange(btn.dataset.preset);
       });
 
-      // Audio extras checkbox
+      // Audio extras
       useAudioExtrasCheckbox.addEventListener('change', onAudioExtrasToggle);
-
-      // Audio extras inputs affect preview
       customFolderNameInput.addEventListener('input', updatePreview);
       startNumberInput.addEventListener('input', updatePreview);
 
-      // Album name input affects preview
+      // Album name
       albumNameInput.addEventListener('input', updatePreview);
 
-      // Inputs that affect preview
+      // Inputs affecting preview
       [urlInput, startInput, endInput, keepBothCheckbox, overwriteCheckbox].forEach(el => {
         el.addEventListener('input', updatePreview);
         el.addEventListener('change', updatePreview);
       });
 
-      // Save path input
+      // Save path input — persist for the active mode
       savePathInput.addEventListener('input', () => {
-        persistSavePath();
+        savePathForCurrentMode();
         updatePreview();
       });
-      // also on blur to be safe
-      savePathInput.addEventListener('blur', persistSavePath);
+      savePathInput.addEventListener('blur', savePathForCurrentMode);
 
       // Copy command
       copyCommandBtn.addEventListener('click', async () => {
@@ -940,13 +947,9 @@
         showFeedback(copyFeedback);
       });
 
-      // Add to queue
       addToQueueBtn.addEventListener('click', addToQueue);
-
-      // Clear queue
       clearQueueBtn.addEventListener('click', clearQueue);
 
-      // Queue list – delete buttons (event delegation)
       queueList.addEventListener('click', (e) => {
         const delBtn = e.target.closest('.del-btn');
         if (!delBtn) return;
@@ -954,26 +957,19 @@
         if (!isNaN(index)) deleteQueueItem(index);
       });
 
-      // Copy all
       copyAllBtn.addEventListener('click', async () => {
         const text = getCopyAllText();
-        if (!text) {
-          return;
-        }
+        if (!text) return;
         await copyText(text);
         showFeedback(copyAllFeedback);
       });
 
-      // Initial updates
-      updatePreview();
-      renderQueue();
-
-      // Ensure mode preset UI matches defaults (video active, 1080p active)
+      // Initial UI sync
       onModeChange('video');
       onVideoPresetChange('1080p');
-
-      // ensure audio extras hidden initially
       onAudioExtrasToggle();
+      updatePreview();
+      renderQueue();
 
     })();
   </script>
