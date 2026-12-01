@@ -397,6 +397,11 @@
       border-top: 1px dashed #2e2e36;
     }
 
+    /* album name field */
+    #albumNameWrapper {
+      margin-bottom: 0.75rem;
+    }
+
     /* scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -491,6 +496,13 @@
           <button class="preset-btn" data-preset="wav">WAV (Lossless)</button>
         </div>
 
+        <!-- NEW: album / folder name -->
+        <div id="albumNameWrapper">
+          <label for="albumName">Album / Folder name</label>
+          <input type="text" id="albumName" placeholder="%(playlist_title)s (auto from playlist)" autocomplete="off">
+          <div class="text-muted">Leave blank to use playlist title automatically, or type a custom folder name.</div>
+        </div>
+
         <!-- NEW: audio-only extras -->
         <div id="audioExtras">
           <label class="check-item" style="margin-bottom:0.6rem;">
@@ -499,7 +511,7 @@
           </label>
           <div class="row" id="audioExtrasFields" style="display:none; margin-bottom:0;">
             <div class="col">
-              <label for="customFolderName">Custom folder name</label>
+              <label for="customFolderName">Custom folder name (overrides album)</label>
               <input type="text" id="customFolderName" placeholder="e.g. my track" autocomplete="off">
             </div>
             <div class="col">
@@ -604,6 +616,9 @@
       const customFolderNameInput = document.getElementById('customFolderName');
       const startNumberInput = document.getElementById('startNumber');
 
+      // NEW album name ref
+      const albumNameInput = document.getElementById('albumName');
+
       // ----- HELPERS -----
       function loadSavePath() {
         const stored = localStorage.getItem(STORAGE_KEY);
@@ -667,13 +682,28 @@
         // Base command
         let parts = ['yt-dlp'];
 
-        // Determine effective save path (audio may append custom folder)
+        // Determine effective save path (audio may append album/folder)
         let effectivePath = path;
-        if (mode === 'audio' && useAudioExtrasCheckbox.checked) {
-          const folder = customFolderNameInput.value.trim();
-          if (folder) {
-            // avoid double slash
-            effectivePath = path.replace(/\/+$/, '') + '/' + folder;
+        if (mode === 'audio') {
+          let subFolder = '';
+          // Priority: custom folder (if extras enabled and filled) > album name > playlist_title default
+          if (useAudioExtrasCheckbox.checked) {
+            const folder = customFolderNameInput.value.trim();
+            if (folder) {
+              subFolder = folder;
+            }
+          }
+          if (!subFolder) {
+            const album = albumNameInput.value.trim();
+            if (album) {
+              subFolder = album;
+            } else {
+              // default to playlist_title template
+              subFolder = '%(playlist_title)s';
+            }
+          }
+          if (subFolder) {
+            effectivePath = path.replace(/\/+$/, '') + '/' + subFolder;
           }
         }
 
@@ -708,6 +738,10 @@
               parts.push(`--autonumber-start ${parseInt(startNum, 10)} -o "%(autonumber)d - %(title)s.%(ext)s"`);
             }
             // If no start number is provided, we fall through to default template below
+          }
+          // If no custom numbering template was added, use the default playlist template
+          if (!useAudioExtrasCheckbox.checked || !startNumberInput.value.trim()) {
+            parts.push(`-o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s"`);
           }
         }
 
@@ -881,6 +915,9 @@
       // Audio extras inputs affect preview
       customFolderNameInput.addEventListener('input', updatePreview);
       startNumberInput.addEventListener('input', updatePreview);
+
+      // Album name input affects preview
+      albumNameInput.addEventListener('input', updatePreview);
 
       // Inputs that affect preview
       [urlInput, startInput, endInput, keepBothCheckbox, overwriteCheckbox].forEach(el => {
