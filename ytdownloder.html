@@ -500,7 +500,7 @@
         <div id="albumNameWrapper">
           <label for="albumName">Album / Folder name</label>
           <input type="text" id="albumName" placeholder="%(playlist_title)s (auto from playlist)" autocomplete="off">
-          <div class="text-muted">Leave blank to use the playlist name automatically, or type a custom album name.</div>
+          <div class="text-muted">Leave blank to use the playlist name automatically, or type a custom album name. <strong>All songs will be forced into this single folder.</strong></div>
         </div>
 
         <!-- audio-only extras -->
@@ -589,11 +589,7 @@
       let audioPreset = 'mp3';         // 'mp3' | 'm4a' | 'wav'
       let queue = [];                  // array of command strings
 
-      // Cache for per-mode path values
-      const pathCache = {
-        video: null,
-        audio: null
-      };
+      const pathCache = { video: null, audio: null };
 
       // DOM refs
       const savePathInput = document.getElementById('savePath');
@@ -619,13 +615,11 @@
       const videoPresetGrid = document.getElementById('videoPresetGrid');
       const audioPresetGrid = document.getElementById('audioPresetGrid');
 
-      // audio extras refs
       const useAudioExtrasCheckbox = document.getElementById('useAudioExtras');
       const audioExtrasFields = document.getElementById('audioExtrasFields');
       const customFolderNameInput = document.getElementById('customFolderName');
       const startNumberInput = document.getElementById('startNumber');
 
-      // album name ref
       const albumNameInput = document.getElementById('albumName');
 
       // ----- SAVE PATH HELPERS (per mode) -----
@@ -646,7 +640,6 @@
         localStorage.setItem(key, val);
       }
 
-      // Sync the input + hint with current mode
       function syncPathForMode() {
         const current = pathCache[mode] !== null ? pathCache[mode] : loadPathForMode(mode);
         savePathInput.value = current;
@@ -655,7 +648,6 @@
         savePathHint.innerHTML = `${mode === 'video' ? 'Video' : 'Music'} mode default: <code>${mode === 'video' ? DEFAULT_PATH_VIDEO : DEFAULT_PATH_AUDIO}</code> — ${otherMode} mode default: <code>${otherPath}</code>. Each mode remembers its own path.`;
       }
 
-      // Save current input into cache + localStorage for the active mode
       function savePathForCurrentMode() {
         const val = savePathInput.value.trim();
         pathCache[mode] = val;
@@ -703,25 +695,24 @@
 
         let parts = ['yt-dlp'];
 
-        // Determine effective save path (audio may append album/folder)
+        // ----- Determine effective save path (audio may append album/folder) -----
         let effectivePath = path;
         if (mode === 'audio') {
-          // Resolve album name: typed value or %(playlist_title)s
+          // Resolve single folder name:
+          //  1. custom folder (if extras enabled and non-empty)
+          //  2. album name (typed) -> fallback to %(playlist_title)s
+          // This single value is used for BOTH the -P subfolder and the output template's folder prefix,
+          // so every song in the batch ends up in the SAME folder regardless of its own per-song album metadata.
           const album = albumNameInput.value.trim() || '%(playlist_title)s';
 
-          // Default sub-folder is the album name.
-          // Only override with custom folder if extras enabled AND custom folder non-empty.
-          let subFolder = album;
+          let folderName = album;
           if (useAudioExtrasCheckbox.checked) {
             const customFolder = customFolderNameInput.value.trim();
-            if (customFolder) {
-              subFolder = customFolder;
-            }
-            // else: keep album as fallback
+            if (customFolder) folderName = customFolder;
           }
 
-          if (subFolder) {
-            effectivePath = path.replace(/\/+$/, '') + '/' + subFolder;
+          if (folderName) {
+            effectivePath = path.replace(/\/+$/, '') + '/' + folderName;
           }
         }
 
@@ -746,15 +737,17 @@
             parts.push(`-f "bestaudio/best" -x --audio-format wav --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --embed-metadata`);
           }
 
+          // Output template: NO folder prefix inside -o (since -P already points to the forced folder).
+          // This prevents yt-dlp from creating per-song album folders from metadata.
           if (useAudioExtrasCheckbox.checked) {
             const startNum = startNumberInput.value.trim();
             if (startNum && /^\d+$/.test(startNum) && parseInt(startNum, 10) > 0) {
               parts.push(`--autonumber-start ${parseInt(startNum, 10)} -o "%(autonumber)d - %(title)s.%(ext)s"`);
             }
           }
-          // If no custom numbering template was added, use the default playlist template
           if (!useAudioExtrasCheckbox.checked || !startNumberInput.value.trim()) {
-            parts.push(`-o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s"`);
+            // default: numbered tracks inside the forced folder
+            parts.push(`-o "%(playlist_index)s - %(title)s.%(ext)s"`);
           }
         }
 
@@ -888,7 +881,6 @@
       }
 
       // ----- INIT & BINDINGS -----
-
       pathCache.video = loadPathForMode('video');
       pathCache.audio = loadPathForMode('audio');
 
